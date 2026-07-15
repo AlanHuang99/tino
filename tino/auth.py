@@ -4,7 +4,7 @@ from logging import getLogger
 from pathlib import Path
 
 from authlib.integrations.starlette_client import OAuth
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.requests import HTTPConnection
 
@@ -66,6 +66,24 @@ async def authenticate_cloudflare_connection(connection: HTTPConnection) -> User
         raise CloudflareAccessError('verifier_unavailable')
     assertion = connection.headers.get('Cf-Access-Jwt-Assertion')
     return await verifier.verify(assertion)
+
+
+async def get_websocket_user(websocket: WebSocket) -> User | None:
+    '''Resolve the same identity model for collaboration WebSockets.'''
+    if config.TINO_AUTH_DISABLED:
+        return _NOAUTH_USER
+    if config.TINO_CLOUDFLARE_ACCESS_ENABLED:
+        try:
+            return await authenticate_cloudflare_connection(websocket)
+        except CloudflareAccessError as exc:
+            logger.warning(
+                'Cloudflare Access WebSocket authentication failed for %s: %s',
+                websocket.url.path,
+                exc.category,
+            )
+            return None
+    user_data = websocket.session.get('user')
+    return User(**user_data) if user_data else None
 
 
 async def get_current_user(request: Request) -> User:
