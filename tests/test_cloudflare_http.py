@@ -9,17 +9,9 @@ from fastapi.testclient import TestClient
 from tino import config
 from tino.app import create_app
 from tino.auth import get_current_user
-from tino.dependencies import (
-    get_bucket_service,
-    get_collab_manager,
-    get_compiler_service,
-    get_file_service,
-    get_font_service,
-    get_git_service,
-    get_review_service,
-    get_search_service,
-    get_template_service,
-)
+from tino.dependencies import get_bucket_service, get_collab_manager, get_compiler_service, \
+    get_file_service, get_font_service, get_git_service, get_review_service, get_search_service, \
+    get_template_service
 from tino.models import User
 from tino.services.cloudflare_access import CloudflareAccessError
 

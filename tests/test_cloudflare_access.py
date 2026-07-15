@@ -5,10 +5,7 @@ import pytest
 from joserfc import jwt
 from joserfc.jwk import OctKey, RSAKey
 
-from tino.services.cloudflare_access import (
-    CloudflareAccessError,
-    CloudflareAccessVerifier,
-)
+from tino.services.cloudflare_access import CloudflareAccessError, CloudflareAccessVerifier
 
 TEAM_DOMAIN = 'https://example-team.cloudflareaccess.com'
 AUDIENCE = 'access-audience'
