@@ -1,5 +1,7 @@
 import { SINGLE_ITEM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, escapeHtml } from './constants.js'
 
+const _previewObjectUrls = new WeakMap()
+
 /**
  * Manages preview rendering and zoom controls.
  */
@@ -76,6 +78,7 @@ export class PreviewManager {
   /** Show a placeholder when the current file has no preview. */
 
   clear() {
+    PreviewManager._revokePages(this.app.els.previewPage)
     this.app.els.previewPage.innerHTML =
       '<p class="preview-empty">No preview available for this file.</p>'
   }
@@ -95,6 +98,7 @@ export class PreviewManager {
     }
     catch (err) {
       if (gen === this._renderGen) {
+        PreviewManager._revokePages(preview)
         preview.innerHTML =
           `<pre class="preview-error">${escapeHtml(err.message)}</pre>`
       }
@@ -104,14 +108,30 @@ export class PreviewManager {
   /** Build all SVG pages off-DOM and swap them in with a single reflow. */
 
   static _renderPages(preview, pages) {
+    PreviewManager._revokePages(preview)
     const fragment = document.createDocumentFragment()
-    pages.forEach(svg => {
-      const page = document.createElement('div')
+    const objectUrls = []
+    pages.forEach((svg, index) => {
+      const page = document.createElement('img')
+      page.alt = `Preview page ${index + SINGLE_ITEM}`
       page.className = 'preview-svg-page'
-      page.innerHTML = svg
+      page.decoding = 'async'
+      page.loading = 'lazy'
+      const objectUrl = URL.createObjectURL(
+        new Blob([svg], { type: 'image/svg+xml' }),
+      )
+      objectUrls.push(objectUrl)
+      page.src = objectUrl
       fragment.appendChild(page)
     })
+    _previewObjectUrls.set(preview, objectUrls)
     preview.replaceChildren(fragment)
+  }
+
+  static _revokePages(preview) {
+    const objectUrls = _previewObjectUrls.get(preview) || []
+    objectUrls.forEach(objectUrl => URL.revokeObjectURL(objectUrl))
+    _previewObjectUrls.delete(preview)
   }
 
   /** Download the current .typ file as a compiled PDF. */

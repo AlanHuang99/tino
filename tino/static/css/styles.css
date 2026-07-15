@@ -1347,6 +1347,9 @@ html, body {
 }
 
 .preview-svg-page {
+  display: block;
+  width: 100%;
+  height: auto;
   background: #ffffff;
   box-shadow: var(--shadow);
   border-radius: 2px;
@@ -1359,12 +1362,6 @@ html, body {
      pages relayout every time they re-enter the viewport in large documents. */
   content-visibility: auto;
   contain-intrinsic-size: auto 595px auto 842px;
-}
-
-.preview-svg-page svg {
-  display: block;
-  width: 100%;
-  height: auto;
 }
 
 .preview-error {

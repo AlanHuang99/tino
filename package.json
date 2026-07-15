@@ -1,7 +1,8 @@
 {
   "scripts": {
     "build": "mkdir -p tino/static/js/vendor && npm run build:codemirror",
-    "build:codemirror": "esbuild --bundle --minify --format=esm --log-level=warning --outfile=tino/static/js/vendor/codemirror.js tino/static/js/codemirror-entry.js"
+    "build:codemirror": "esbuild --bundle --minify --format=esm --log-level=warning --outfile=tino/static/js/vendor/codemirror.js tino/static/js/codemirror-entry.js",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/js/*.test.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.3",
