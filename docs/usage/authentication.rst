@@ -8,14 +8,24 @@ OIDC
 
 TINO uses OpenID Connect (OIDC) for authentication and interactive logins.
 
-Click **Login with SSO** on the login page to be redirected to your identity provider.
-After a successful login you are returned to the editor.
+Click **Login with SSO** on the login page to be redirected to your identity provider. After a successful login you are returned to the editor.
 
 To sign out, click the **Logout** button in the top-right corner of the toolbar.
 
 .. seealso::
 
     Also have a look at the :ref:`Access control <usage/buckets:Access control>`, and :ref:`OIDC integration <operations/deployment:oidc>`.
+
+Cloudflare Access
+-----------------
+
+An instance can use a Cloudflare Access self-hosted application instead of TINO's interactive OIDC login. In this mode, Cloudflare performs the browser login and TINO validates the signed application token on every protected HTTP request and WebSocket connection.
+
+The verified email address becomes both the TINO username and email. It is normalized to lowercase, every user receives the ``collaborators`` group, and addresses listed in :attr:`TINO_ADMIN_EMAILS <tino.config.TINO_ADMIN_EMAILS>` also receive the configured administrator groups.
+
+Cloudflare Access mode does not create a TINO account or password. To add or remove a collaborator, edit the exact-email Cloudflare Access policy and revoke that user's Access session when removing access.
+
+The toolbar logout action clears the Cloudflare Access session through ``/cdn-cgi/access/logout``.
 
 API keys
 --------
@@ -37,8 +47,7 @@ Click **New Key**, give it a descriptive label, and add one row per bucket and :
 
 .. important::
 
-    On create the token is shown **once**.
-    Copy it immediately, as it cannot be retrieved again.
+    On create the token is shown **once**. Copy it immediately, as it cannot be retrieved again.
 
 Using a key
 ~~~~~~~~~~~
@@ -62,12 +71,10 @@ MCP
 
 The :ref:`MCP server <MCP server>` authenticates AI agents via **OAuth 2.0** using `CIMD <https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/>`_.
 
-When an MCP client connects, it opens a browser for the user to log in via the same OIDC provider TINO already uses.
-Every tool then runs **as that user** — the agent can only access buckets the user's group memberships allow.
+When an MCP client connects, it opens a browser for the user to log in via the same OIDC provider TINO already uses. Every tool then runs **as that user**; the agent can only access buckets the user's group memberships allow.
 
 .. important::
 
-    MCP clients always authenticate via OAuth.
-    The OIDC provider must be able to act as a `CIMD`_-capable MCP authorisation server (see :ref:`MCP integration <operations/deployment:mcp>`).
+    MCP clients always authenticate via OAuth. The OIDC provider must be able to act as a `CIMD`_-capable MCP authorisation server (see :ref:`MCP integration <operations/deployment:mcp>`).
 
     Static :ref:`API keys <usage/authentication:API keys>` are deliberately **not accepted** by the MCP server — those are for automating the REST API.

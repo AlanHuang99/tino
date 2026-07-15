@@ -19,8 +19,7 @@ The official ``ghcr.io/confirm/tino`` image is published for the following platf
 
 No other architectures are supported.
 
-TINO needs at least **128 MB** of memory, but **256 MB** is recommended.
-Typst compilation and active collaboration rooms add to that, so allow more headroom for large documents or many concurrent editors.
+TINO needs at least **128 MB** of memory, but **256 MB** is recommended. Typst compilation and active collaboration rooms add to that, so allow more headroom for large documents or many concurrent editors.
 
 .. note::
 
@@ -110,13 +109,9 @@ Then bring the stack up with:
 
 .. warning::
 
-   Running TINO without Docker is **not recommended and unsupported**.
-   You are responsible for managing Python, the Typst CLI, process
-   supervision, and upgrades yourself.  The Docker image is the only
-   officially supported deployment method.
+   Running TINO without Docker is **not recommended and unsupported**. You are responsible for managing Python, the Typst CLI, process supervision, and upgrades yourself. The Docker image is the only officially supported deployment method.
 
-If you cannot use Docker, TINO can be installed as a regular Python package
-and run with Gunicorn.
+If you cannot use Docker, TINO can be installed as a regular Python package and run with Gunicorn.
 
 Prerequisites
 ~~~~~~~~~~~~~
@@ -141,8 +136,7 @@ Installing
 
     pip install build/tino-*.whl
 
-This installs TINO and all its Python dependencies (including Gunicorn and
-Uvicorn).
+This installs TINO and all its Python dependencies (including Gunicorn and Uvicorn).
 
 Running
 ~~~~~~~
@@ -164,9 +158,7 @@ This is the same command the Docker image runs internally.
 
 .. hint::
 
-    See :ref:`Configuration` for the full list of environment variables.
-    Make sure :attr:`TINO_DATA_DIR <tino.config.TINO_DATA_DIR>` points to a
-    writable directory that is backed up regularly.
+    See :ref:`Configuration` for the full list of environment variables. Make sure :attr:`TINO_DATA_DIR <tino.config.TINO_DATA_DIR>` points to a writable directory that is backed up regularly.
 
 .. _Integration:
 
@@ -178,14 +170,12 @@ Reverse proxy
 
 TINO is typically deployed behind a reverse proxy (e.g. nginx, Traefik, Caddy) that terminates TLS.
 
-Set :attr:`TINO_BASE_URL <tino.config.TINO_BASE_URL>` to the public ``https://`` URL the proxy serves TINO on.
-It is used to build OIDC redirect URLs and, when :ref:`MCP <MCP server>` is enabled, as the resource identifier in the OAuth discovery metadata.
+Set :attr:`TINO_BASE_URL <tino.config.TINO_BASE_URL>` to the public ``https://`` URL the proxy serves TINO on. It is used to build OIDC redirect URLs and, when :ref:`MCP <MCP server>` is enabled, as the resource identifier in the OAuth discovery metadata.
 
 OIDC
 ~~~~
 
-TINO requires an **OAuth 2.0** / OpenID Connect (OIDC) provider for authentication.
-Any provider that supports `OpenID Connect Discovery <https://openid.net/specs/openid-connect-discovery-1_0.html>`_ is supported (e.g. Keycloak, Authentik, Azure AD, Okta, Zitadel).
+TINO requires an **OAuth 2.0** / OpenID Connect (OIDC) provider for authentication. Any provider that supports `OpenID Connect Discovery <https://openid.net/specs/openid-connect-discovery-1_0.html>`_ is supported (e.g. Keycloak, Authentik, Azure AD, Okta, Zitadel).
 
 Register a new client (application) with your OIDC provider:
 
@@ -203,8 +193,7 @@ Register a new client (application) with your OIDC provider:
        https://tino.example.com/login
 
 4. Ensure the following **scopes** are enabled: ``openid``, ``email``, ``profile``.
-5. Make sure the **ID token** includes a claim with the user's group memberships
-   (see :attr:`TINO_OIDC_GROUPS_CLAIM <tino.config.TINO_OIDC_GROUPS_CLAIM>`).
+5. Make sure the **ID token** includes a claim with the user's group memberships (see :attr:`TINO_OIDC_GROUPS_CLAIM <tino.config.TINO_OIDC_GROUPS_CLAIM>`).
 6. Make sure a user matches an admin group (see :attr:`TINO_ADMIN_GROUPS <tino.config.TINO_ADMIN_GROUPS>`)
 7. Set the :attr:`TINO_OIDC_CLIENT_SECRET <tino.config.TINO_OIDC_CLIENT_SECRET>` to the **client secret**
 
@@ -212,19 +201,37 @@ Register a new client (application) with your OIDC provider:
 
     See :ref:`Configuration` for the full list of environment variables.
 
+Cloudflare Access
+~~~~~~~~~~~~~~~~~
+
+Set the following variables when Cloudflare Access protects the entire public hostname:
+
+.. code-block:: bash
+
+    TINO_BASE_URL=https://tino.example.com
+    TINO_CLOUDFLARE_ACCESS_ENABLED=true
+    TINO_ADMIN_GROUPS=admins
+    TINO_DEFAULT_ROLE=committer
+    TINO_MCP_ENABLED=false
+
+Set ``TINO_CLOUDFLARE_TEAM_DOMAIN`` to the full HTTPS team URL shown by Cloudflare, ``TINO_CLOUDFLARE_ACCESS_AUD`` to the saved self-hosted application's AUD tag, and ``TINO_ADMIN_EMAILS`` to a comma-separated list of normalized administrator email addresses.
+
+The Access policy must use exact email selectors and require One-Time PIN. Protect the entire hostname, including WebSocket paths, and do not add a Bypass policy.
+
+TINO fetches signing keys from ``TINO_CLOUDFLARE_TEAM_DOMAIN/cdn-cgi/access/certs`` and accepts only RS256 application tokens with the configured issuer and audience. The origin must remain unreachable except through the tunnel because Access headers are meaningful only after the edge policy has authenticated the request.
+
+Cloudflare Access mode is mutually exclusive with ``TINO_AUTH_DISABLED``, interactive OIDC, and MCP. Static TINO API keys remain available in non-Access deployments but are not an externally supported route in this mode.
+
 MCP
 ~~~
 
-The :ref:`MCP server <MCP server>` is disabled by default.
-To enable it, set :attr:`TINO_MCP_ENABLED <tino.config.TINO_MCP_ENABLED>` to ``true``.
+The :ref:`MCP server <MCP server>` is disabled by default. To enable it, set :attr:`TINO_MCP_ENABLED <tino.config.TINO_MCP_ENABLED>` to ``true``.
 
-MCP authentication happens via **OAuth 2.0**, and the OIDC provider must support CIMD.
-No additional client registration is needed.
+MCP authentication happens via **OAuth 2.0**, and the OIDC provider must support CIMD. No additional client registration is needed.
 
 .. note::
 
-    On `Keycloak <https://www.keycloak.org/>`_ this requires version `26.6.0 <https://www.keycloak.org/2026/04/keycloak-2660-released>`_ or later, where `Client ID Metadata Document <https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/>`_ support ships as an experimental feature.
-    Check out the `Client Registration <https://www.keycloak.org/securing-apps/mcp-authz-server#_client_registration>`_ docs for more information.
+    On `Keycloak <https://www.keycloak.org/>`_ this requires version `26.6.0 <https://www.keycloak.org/2026/04/keycloak-2660-released>`_ or later, where `Client ID Metadata Document <https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/>`_ support ships as an experimental feature. Check out the `Client Registration <https://www.keycloak.org/securing-apps/mcp-authz-server#_client_registration>`_ docs for more information.
 
 .. seealso::
 
@@ -241,7 +248,6 @@ For local development, demo environments or external authentication, you can dis
 
 .. warning::
 
-    When authentication is disabled, all requests are treated as a built-in **no-auth** user with full administrator privileges. 
-    OIDC configuration is not required in this mode.
+    When authentication is disabled, all requests are treated as a built-in **no-auth** user with full administrator privileges. OIDC configuration is not required in this mode.
 
     In production this is only safe when TINO sits behind a reverse proxy or gateway that already handles authentication (e.g. OAuth2 Proxy, Authelia, or a cloud IAP).
