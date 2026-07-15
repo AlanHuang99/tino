@@ -27,6 +27,8 @@ export class ReviewManager {
       .addEventListener('click', () => this.toggle())
     document.getElementById('btn-review-close')
       .addEventListener('click', () => this.toggle(false))
+    document.getElementById('btn-review-new')
+      .addEventListener('click', () => this.openComposerFromSelection())
     document.getElementById('btn-review-compose-cancel')
       .addEventListener('click', () => this.cancelComposer())
     document.getElementById('btn-review-compose-submit')

@@ -1,3 +1,5 @@
+/* eslint-disable max-classes-per-file */
+
 import { PreviewManager } from '../../tino/static/js/preview-manager.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -8,39 +10,84 @@ class FakeNode {
 
   constructor(tagName) {
     this.children = []
+    this.parentElement = null
     this.tagName = tagName.toUpperCase()
   }
 
   appendChild(child) {
+    child.parentElement = this
     this.children.push(child)
+  }
+
+  removeAttribute(name) {
+    delete this[name]
   }
 
   replaceChildren(fragment) {
     this.children = [...fragment.children]
+    this.children.forEach(child => {
+      child.parentElement = this
+    })
   }
 
 }
+
+class FakeIntersectionObserver {
+
+  constructor(callback, options) {
+    this.callback = callback
+    this.disconnected = false
+    this.observed = []
+    this.options = options
+    FakeIntersectionObserver.instances.push(this)
+  }
+
+  disconnect() {
+    this.disconnected = true
+  }
+
+  observe(target) {
+    this.observed.push(target)
+  }
+
+}
+
+FakeIntersectionObserver.instances = []
 
 const installBrowserFixture = objectUrls => {
   const original = {
     createObjectUrl: URL.createObjectURL,
     document: global.document,
+    intersectionObserver: global.IntersectionObserver,
     revokeObjectUrl: URL.revokeObjectURL,
   }
+  const created = []
   const revoked = []
+  FakeIntersectionObserver.instances = []
   global.document = {
     createDocumentFragment: () => new FakeNode('fragment'),
     createElement: tagName => new FakeNode(tagName),
   }
+  global.IntersectionObserver = FakeIntersectionObserver
   URL.createObjectURL = blob => {
     assert.equal(blob.type, 'image/svg+xml')
-    return objectUrls.shift()
+    const objectUrl = objectUrls.shift()
+    created.push(objectUrl)
+    return objectUrl
   }
   URL.revokeObjectURL = objectUrl => revoked.push(objectUrl)
 
   return {
+    created,
+    intersect: (target, isIntersecting) => {
+      const observer = FakeIntersectionObserver.instances.find(
+        candidate => candidate.observed.includes(target),
+      )
+      observer.callback([{ isIntersecting, target }])
+    },
     restore: () => {
       global.document = original.document
+      global.IntersectionObserver = original.intersectionObserver
       URL.createObjectURL = original.createObjectUrl
       URL.revokeObjectURL = original.revokeObjectUrl
     },
@@ -48,7 +95,7 @@ const installBrowserFixture = objectUrls => {
   }
 }
 
-test('renders preview SVGs as lazy image resources', () => {
+test('loads preview images only when they are near the viewport', () => {
   const fixture = installBrowserFixture(['blob:preview-page'])
 
   try {
@@ -58,9 +105,27 @@ test('renders preview SVGs as lazy image resources', () => {
 
     assert.equal(preview.children.length, SINGLE_PAGE)
     assert.equal(preview.children[0].tagName, 'IMG')
-    assert.equal(preview.children[0].loading, 'lazy')
-    assert.equal(preview.children[0].decoding, 'async')
+    assert.deepEqual(fixture.created, [])
+    fixture.intersect(preview.children[0], true)
     assert.equal(preview.children[0].src, 'blob:preview-page')
+  }
+  finally {
+    fixture.restore()
+  }
+})
+
+test('unloads preview images after they leave the viewport margin', () => {
+  const fixture = installBrowserFixture(['blob:preview-page'])
+
+  try {
+    const preview = new FakeNode('div')
+
+    PreviewManager._renderPages(preview, ['<svg viewBox="0 0 1 1"></svg>'])
+    fixture.intersect(preview.children[0], true)
+    fixture.intersect(preview.children[0], false)
+
+    assert.equal('src' in preview.children[0], false)
+    assert.deepEqual(fixture.revoked, ['blob:preview-page'])
   }
   finally {
     fixture.restore()
@@ -77,6 +142,7 @@ test('revokes replaced preview image resources', () => {
     const preview = new FakeNode('div')
 
     PreviewManager._renderPages(preview, ['<svg></svg>'])
+    fixture.intersect(preview.children[0], true)
     PreviewManager._renderPages(preview, ['<svg></svg>'])
 
     assert.deepEqual(fixture.revoked, ['blob:first-preview'])
@@ -94,6 +160,7 @@ test('revokes preview image resources when clearing the preview', () => {
     const manager = new PreviewManager({ els: { previewPage: preview } })
 
     PreviewManager._renderPages(preview, ['<svg></svg>'])
+    fixture.intersect(preview.children[0], true)
     manager.clear()
 
     assert.deepEqual(fixture.revoked, ['blob:preview-to-clear'])
@@ -117,6 +184,7 @@ test('revokes preview image resources when compilation fails', async() => {
     })
 
     PreviewManager._renderPages(preview, ['<svg></svg>'])
+    fixture.intersect(preview.children[0], true)
     await manager.compile()
 
     assert.deepEqual(fixture.revoked, ['blob:preview-before-error'])

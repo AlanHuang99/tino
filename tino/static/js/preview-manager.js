@@ -1,6 +1,16 @@
 import { SINGLE_ITEM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, escapeHtml } from './constants.js'
 
-const _previewObjectUrls = new WeakMap()
+const DEFAULT_PAGE_HEIGHT = 842
+const DEFAULT_PAGE_WIDTH = 595
+const PREVIEW_ROOT_MARGIN = '100% 0px'
+const VIEW_BOX_RE = new RegExp(
+  String.raw`\bviewBox\s*=\s*["']\s*[-+0-9.eE]+\s+`
+    + String.raw`[-+0-9.eE]+\s+(?<width>[-+0-9.eE]+)\s+`
+    + String.raw`(?<height>[-+0-9.eE]+)\s*["']`,
+  'u',
+)
+
+const _previewResources = new WeakMap()
 
 /**
  * Manages preview rendering and zoom controls.
@@ -105,33 +115,87 @@ export class PreviewManager {
     }
   }
 
-  /** Build all SVG pages off-DOM and swap them in with a single reflow. */
+  /** Build fixed-size SVG placeholders and load only pages near the viewport. */
 
   static _renderPages(preview, pages) {
     PreviewManager._revokePages(preview)
     const fragment = document.createDocumentFragment()
-    const objectUrls = []
+    const resources = new Map()
     pages.forEach((svg, index) => {
-      const page = document.createElement('img')
-      page.alt = `Preview page ${index + SINGLE_ITEM}`
-      page.className = 'preview-svg-page'
-      page.decoding = 'async'
-      page.loading = 'lazy'
-      const objectUrl = URL.createObjectURL(
-        new Blob([svg], { type: 'image/svg+xml' }),
-      )
-      objectUrls.push(objectUrl)
-      page.src = objectUrl
+      const page = PreviewManager._createPage(svg, index)
+      resources.set(page, { objectUrl: null, svg })
       fragment.appendChild(page)
     })
-    _previewObjectUrls.set(preview, objectUrls)
     preview.replaceChildren(fragment)
+    const observer = PreviewManager._observePages(preview, resources)
+    _previewResources.set(preview, { observer, resources })
+  }
+
+  static _createPage(svg, index) {
+    const page = document.createElement('img')
+    const size = PreviewManager._pageSize(svg)
+    page.alt = `Preview page ${index + SINGLE_ITEM}`
+    page.className = 'preview-svg-page'
+    page.decoding = 'async'
+    page.height = size.height
+    page.width = size.width
+    return page
+  }
+
+  static _pageSize(svg) {
+    const match = VIEW_BOX_RE.exec(svg)
+    if (!match)
+      return { height: DEFAULT_PAGE_HEIGHT, width: DEFAULT_PAGE_WIDTH }
+    const width = Number.parseFloat(match.groups.width)
+    const height = Number.parseFloat(match.groups.height)
+    if (!Number.isFinite(width) || !Number.isFinite(height)
+      || width <= 0 || height <= 0)
+      return { height: DEFAULT_PAGE_HEIGHT, width: DEFAULT_PAGE_WIDTH }
+    return { height, width }
+  }
+
+  static _observePages(preview, resources) {
+    if (typeof IntersectionObserver !== 'function') {
+      resources.forEach((resource, page) => {
+        PreviewManager._setPageVisible(page, resource, true)
+      })
+      return null
+    }
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        const resource = resources.get(entry.target)
+        if (resource)
+          PreviewManager._setPageVisible(entry.target, resource, entry.isIntersecting)
+      })
+    }, { root: preview.parentElement, rootMargin: PREVIEW_ROOT_MARGIN })
+    resources.forEach((_resource, page) => observer.observe(page))
+    return observer
+  }
+
+  static _setPageVisible(page, resource, visible) {
+    if (visible && !resource.objectUrl) {
+      resource.objectUrl = URL.createObjectURL(
+        new Blob([resource.svg], { type: 'image/svg+xml' }),
+      )
+      page.src = resource.objectUrl
+    }
+    else if (!visible && resource.objectUrl) {
+      page.removeAttribute('src')
+      URL.revokeObjectURL(resource.objectUrl)
+      resource.objectUrl = null
+    }
   }
 
   static _revokePages(preview) {
-    const objectUrls = _previewObjectUrls.get(preview) || []
-    objectUrls.forEach(objectUrl => URL.revokeObjectURL(objectUrl))
-    _previewObjectUrls.delete(preview)
+    const state = _previewResources.get(preview)
+    if (!state)
+      return
+    if (state.observer)
+      state.observer.disconnect()
+    state.resources.forEach((resource, page) => {
+      PreviewManager._setPageVisible(page, resource, false)
+    })
+    _previewResources.delete(preview)
   }
 
   /** Download the current .typ file as a compiled PDF. */
