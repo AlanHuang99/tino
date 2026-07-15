@@ -18,6 +18,7 @@ from .middleware import register_middleware
 from .routers import api_keys, buckets, collab
 from .routers import compile as compile_router
 from .routers import events, files, fonts, git, misc, review, search, templates
+from .services.cloudflare_access import CloudflareAccessVerifier
 
 logger = logging.getLogger(__name__)
 
@@ -38,32 +39,39 @@ async def lifespan(_app: FastAPI):
 
     config.sanity_checks()
 
-    if not config.TINO_AUTH_DISABLED:
-        await setup_oauth()
-        logger.info('OAuth setup complete')
-
     collab_mgr = get_collab_manager()
-    collab_mgr.start()
 
-    # One shared HTTP client for TINO's outbound calls (the MCP discovery proxy),
-    # reused across requests instead of constructed per call.
-    _app.state.http_client = httpx.AsyncClient(timeout=10)
+    async with httpx.AsyncClient(timeout=10) as http_client:
+        _app.state.http_client = http_client
+        _app.state.cloudflare_access_verifier = None
 
-    if config.TINO_MCP_ENABLED:
-        logger.info('MCP server enabled, starting session manager')
-        # The MCP Streamable HTTP session manager must run for the lifetime of
-        # the app. Mounted sub-apps don't get their lifespan invoked, so we run
-        # it here within TINO's own lifespan.
-        async with mcp_server.session_manager.run():
-            logger.info('MCP session manager started')
-            yield
-            logger.info('MCP session manager shutting down')
-    else:
-        logger.debug('MCP server disabled')
-        yield
+        if config.TINO_CLOUDFLARE_ACCESS_ENABLED:
+            verifier = CloudflareAccessVerifier(
+                config.TINO_CLOUDFLARE_TEAM_DOMAIN,
+                config.TINO_CLOUDFLARE_ACCESS_AUD,
+                config.TINO_ADMIN_EMAILS,
+                config.TINO_ADMIN_GROUPS,
+            )
+            await verifier.start(http_client)
+            _app.state.cloudflare_access_verifier = verifier
+            logger.info('Cloudflare Access verifier ready')
+        elif not config.TINO_AUTH_DISABLED:
+            await setup_oauth()
+            logger.info('OAuth setup complete')
 
-    await _app.state.http_client.aclose()
-    await collab_mgr.shutdown()
+        collab_mgr.start()
+        try:
+            if config.TINO_MCP_ENABLED:
+                logger.info('MCP server enabled, starting session manager')
+                async with mcp_server.session_manager.run():
+                    logger.info('MCP session manager started')
+                    yield
+                    logger.info('MCP session manager shutting down')
+            else:
+                logger.debug('MCP server disabled')
+                yield
+        finally:
+            await collab_mgr.shutdown()
 
 
 def create_app() -> FastAPI:

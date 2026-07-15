@@ -6,10 +6,12 @@ from pathlib import Path
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
+from starlette.requests import HTTPConnection
 
 from . import config
 from .models import AccessEntry, User
 from .services.api_keys import ApiKeyService
+from .services.cloudflare_access import CloudflareAccessError, CloudflareAccessVerifier
 
 logger = getLogger(__name__)
 
@@ -53,11 +55,38 @@ _NOAUTH_USER = User(
 )
 
 
-def get_current_user(request: Request) -> User:
+async def authenticate_cloudflare_connection(connection: HTTPConnection) -> User:
+    '''Verify the Access assertion attached to an HTTP or WebSocket connection.'''
+    verifier: CloudflareAccessVerifier | None = getattr(
+        connection.app.state,
+        'cloudflare_access_verifier',
+        None,
+    )
+    if verifier is None:
+        raise CloudflareAccessError('verifier_unavailable')
+    assertion = connection.headers.get('Cf-Access-Jwt-Assertion')
+    return await verifier.verify(assertion)
+
+
+async def get_current_user(request: Request) -> User:
     '''Extract the authenticated user from the session or an API key Bearer token.'''
     if config.TINO_AUTH_DISABLED:
         logger.debug('Auth disabled, returning noauth user')
         return _NOAUTH_USER
+
+    if config.TINO_CLOUDFLARE_ACCESS_ENABLED:
+        cached_user = getattr(request.state, 'user', None)
+        if cached_user is not None:
+            return cached_user
+        try:
+            return await authenticate_cloudflare_connection(request)
+        except CloudflareAccessError as exc:
+            logger.warning(
+                'Cloudflare Access authentication failed for %s: %s',
+                request.url.path,
+                exc.category,
+            )
+            raise HTTPException(401, 'Not authenticated') from None
 
     auth_header = request.headers.get('Authorization', '')
     if auth_header.startswith('Bearer '):
@@ -132,7 +161,9 @@ def check_access(user: User, access: list[AccessEntry], min_role: str,
 
 @router.get('/login', include_in_schema=False)
 async def login_page():
-    '''Serve the login page.'''
+    '''Serve the login page or restart Cloudflare Access authentication.'''
+    if config.TINO_CLOUDFLARE_ACCESS_ENABLED:
+        return RedirectResponse('/cdn-cgi/access/logout')
     return FileResponse(_LOGIN_HTML)
 
 
@@ -172,6 +203,8 @@ async def logout(request: Request):
     '''Clear the session and redirect to the OIDC provider's logout endpoint.'''
     id_token = request.session.get('id_token')
     request.session.clear()
+    if config.TINO_CLOUDFLARE_ACCESS_ENABLED:
+        return RedirectResponse('/cdn-cgi/access/logout')
     login_url = f'{config.TINO_BASE_URL}/login'
 
     end_session_url = None

@@ -10,7 +10,8 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import config
-from .auth import get_api_key_service
+from .auth import authenticate_cloudflare_connection, get_api_key_service
+from .services.cloudflare_access import CloudflareAccessError
 
 logger = logging.getLogger(__name__)
 
@@ -51,14 +52,17 @@ class AuthMiddleware(BaseHTTPMiddleware):  # pylint: disable=too-few-public-meth
         is_mcp = path.startswith('/mcp')
         is_well_known = path.startswith('/.well-known/')
         if not (is_public or is_static or is_mcp or is_well_known):
-            rejection = self._reject_if_unauthenticated(request, path)
+            rejection = await self._reject_if_unauthenticated(request, path)
             if rejection is not None:
                 return rejection
 
         return await call_next(request)
 
     @staticmethod
-    def _reject_if_unauthenticated(request, path):
+    async def _reject_if_unauthenticated(  # pylint: disable=too-many-return-statements
+        request,
+        path,
+    ):
         '''Return a 401/redirect response if the request lacks valid auth, else ``None``.
 
         The only valid bearer credential here is a static API key — MCP OAuth
@@ -66,6 +70,22 @@ class AuthMiddleware(BaseHTTPMiddleware):  # pylint: disable=too-few-public-meth
         rather than trusting any ``Bearer`` header to reach a route dependency, so
         a route added without an auth dependency cannot be reached unauthenticated.
         '''
+        if config.TINO_CLOUDFLARE_ACCESS_ENABLED:
+            try:
+                request.state.user = await authenticate_cloudflare_connection(request)
+            except CloudflareAccessError as exc:
+                logger.warning(
+                    'Cloudflare Access authentication rejected: %s %s (%s)',
+                    request.method,
+                    path,
+                    exc.category,
+                )
+                return JSONResponse(
+                    {'detail': 'Not authenticated'},
+                    status_code=401,
+                )
+            return None
+
         auth_header = request.headers.get('Authorization', '')
         if auth_header.startswith('Bearer '):
             if get_api_key_service().verify(auth_header[7:]) is None:
