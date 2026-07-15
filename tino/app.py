@@ -26,6 +26,20 @@ _STATIC_DIR = str(Path(__file__).parent / 'static')
 
 
 @asynccontextmanager
+async def _mcp_lifespan():
+    '''Run the MCP session manager when MCP is enabled.'''
+    if config.TINO_MCP_ENABLED:
+        logger.info('MCP server enabled, starting session manager')
+        async with mcp_server.session_manager.run():
+            logger.info('MCP session manager started')
+            yield
+            logger.info('MCP session manager shutting down')
+    else:
+        logger.debug('MCP server disabled')
+        yield
+
+
+@asynccontextmanager
 async def lifespan(_app: FastAPI):
     '''Ensure the data directory exists on startup and flush collab rooms on shutdown.'''
     # Suppress noisy loggers after uvicorn has finished configuring its own logging.
@@ -61,14 +75,7 @@ async def lifespan(_app: FastAPI):
 
         collab_mgr.start()
         try:
-            if config.TINO_MCP_ENABLED:
-                logger.info('MCP server enabled, starting session manager')
-                async with mcp_server.session_manager.run():
-                    logger.info('MCP session manager started')
-                    yield
-                    logger.info('MCP session manager shutting down')
-            else:
-                logger.debug('MCP server disabled')
+            async with _mcp_lifespan():
                 yield
         finally:
             await collab_mgr.shutdown()

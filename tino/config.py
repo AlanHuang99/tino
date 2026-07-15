@@ -260,7 +260,7 @@ def sanity_checks():  # pylint: disable=too-complex,too-many-branches
             errors['TINO_ADMIN_EMAILS'] = (
                 'Set to at least one administrator email'
             )
-    elif not TINO_AUTH_DISABLED:
+    if not TINO_CLOUDFLARE_ACCESS_ENABLED and not TINO_AUTH_DISABLED:
         if not TINO_OIDC_DISCOVERY_URL:
             errors['TINO_OIDC_DISCOVERY_URL'] = 'Set to the OIDC discovery URL'
         if not TINO_OIDC_CLIENT_ID:

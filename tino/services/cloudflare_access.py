@@ -105,7 +105,7 @@ class CloudflareAccessVerifier:  # pylint: disable=too-many-instance-attributes
             segment = assertion.split('.', maxsplit=1)[0]
             padding = '=' * (-len(segment) % 4)
             header = json.loads(urlsafe_b64decode(segment + padding))
-        except (UnicodeDecodeError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        except (ValueError, TypeError) as exc:
             raise CloudflareAccessError('malformed_token') from exc
         if not isinstance(header, dict):
             raise CloudflareAccessError('malformed_token')
