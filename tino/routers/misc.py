@@ -91,7 +91,11 @@ async def theme_css():
         f'--logo-accent-colour:var(--cd-{colour}-80)'
         '}\n'
     )
-    return Response(content=css, media_type='text/css')
+    return Response(
+        content=css,
+        headers={'Cache-Control': 'no-cache'},
+        media_type='text/css',
+    )
 
 
 @router.get('/.well-known/oauth-protected-resource')

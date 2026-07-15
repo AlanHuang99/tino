@@ -25,6 +25,15 @@ logger = logging.getLogger(__name__)
 _STATIC_DIR = str(Path(__file__).parent / 'static')
 
 
+class _FrontendStaticFiles(StaticFiles):  # pylint: disable=too-few-public-methods
+    '''Serve frontend files with revalidation so deployments cannot mix asset versions.'''
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers['Cache-Control'] = 'no-cache'
+        return response
+
+
 @asynccontextmanager
 async def _mcp_lifespan():
     '''Run the MCP session manager when MCP is enabled.'''
@@ -118,6 +127,6 @@ def create_app() -> FastAPI:
     else:
         logger.debug('MCP endpoint not mounted (TINO_MCP_ENABLED is false)')
 
-    app.mount('/', StaticFiles(directory=_STATIC_DIR, html=True), name='frontend')
+    app.mount('/', _FrontendStaticFiles(directory=_STATIC_DIR, html=True), name='frontend')
 
     return app
