@@ -21,6 +21,7 @@ def app_config(tmp_path, monkeypatch):
         path.mkdir(parents=True)
 
     monkeypatch.setattr(config, 'TINO_AUTH_DISABLED', True)
+    monkeypatch.setattr(config, 'TINO_CLOUDFLARE_ACCESS_ENABLED', False)
     monkeypatch.setattr(config, 'TINO_BASE_URL', 'http://localhost:8000')
     monkeypatch.setattr(config, 'TINO_DATA_DIR', data_dir)
     monkeypatch.setattr(config, 'TINO_BUCKET_DIR', bucket_dir)

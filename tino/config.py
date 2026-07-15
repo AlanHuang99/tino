@@ -9,10 +9,14 @@ TINO allows configuration via environment variables.
 
 __all__ = (
     'TINO_ACCENT_COLOUR',
+    'TINO_ADMIN_EMAILS',
     'TINO_ADMIN_GROUPS',
     'TINO_AUTH_DISABLED',
     'TINO_BASE_URL',
     'TINO_BUCKET_DIR',
+    'TINO_CLOUDFLARE_ACCESS_AUD',
+    'TINO_CLOUDFLARE_ACCESS_ENABLED',
+    'TINO_CLOUDFLARE_TEAM_DOMAIN',
     'TINO_DATA_DIR',
     'TINO_DEFAULT_ROLE',
     'TINO_FONT_DIR',
@@ -122,6 +126,27 @@ _ADMIN_GROUPS_RAW = environ.get('TINO_ADMIN_GROUPS', 'admins')
 #: ⭕ Comma-separated list of OIDC groups whose members are TINO administrators.
 TINO_ADMIN_GROUPS: set[str] = {g.strip() for g in _ADMIN_GROUPS_RAW.split(',') if g.strip()}
 
+#: Enable authentication with a Cloudflare Access application token.
+TINO_CLOUDFLARE_ACCESS_ENABLED = (
+    environ.get('TINO_CLOUDFLARE_ACCESS_ENABLED', '').lower() in _TRUEISH
+)
+
+#: Full Access team URL, used as both issuer and JWKS origin.
+TINO_CLOUDFLARE_TEAM_DOMAIN = (
+    (environ.get('TINO_CLOUDFLARE_TEAM_DOMAIN') or '').rstrip('/') or None
+)
+
+#: Audience tag assigned to the Cloudflare Access self-hosted application.
+TINO_CLOUDFLARE_ACCESS_AUD = environ.get('TINO_CLOUDFLARE_ACCESS_AUD') or None
+
+_ADMIN_EMAILS_RAW = environ.get('TINO_ADMIN_EMAILS', '')
+#: Comma-separated normalized email addresses that receive TINO admin groups.
+TINO_ADMIN_EMAILS: set[str] = {
+    email.strip().lower()
+    for email in _ADMIN_EMAILS_RAW.split(',')
+    if email.strip()
+}
+
 
 # ----- 🔑 OIDC settings -----
 
@@ -210,19 +235,40 @@ def sanity_checks():  # pylint: disable=too-complex,too-many-branches
     if not TINO_ADMIN_GROUPS:
         errors['TINO_ADMIN_GROUPS'] = 'Set to a comma-separated list of admin groups'
 
-    if not TINO_AUTH_DISABLED:
+    if TINO_CLOUDFLARE_ACCESS_ENABLED:
+        incompatible = (
+            TINO_AUTH_DISABLED
+            or bool(TINO_OIDC_DISCOVERY_URL)
+            or bool(TINO_OIDC_CLIENT_SECRET)
+            or TINO_MCP_ENABLED
+        )
+        if incompatible:
+            errors['TINO_CLOUDFLARE_ACCESS_ENABLED'] = (
+                'Must not be combined with disabled auth, OIDC, or MCP'
+            )
+        if not TINO_CLOUDFLARE_TEAM_DOMAIN:
+            errors['TINO_CLOUDFLARE_TEAM_DOMAIN'] = (
+                'Set to the full Cloudflare Access team URL'
+            )
+        elif not TINO_CLOUDFLARE_TEAM_DOMAIN.startswith('https://'):
+            errors['TINO_CLOUDFLARE_TEAM_DOMAIN'] = 'Must start with https://'
+        if not TINO_CLOUDFLARE_ACCESS_AUD:
+            errors['TINO_CLOUDFLARE_ACCESS_AUD'] = (
+                'Set to the Access application AUD tag'
+            )
+        if not TINO_ADMIN_EMAILS:
+            errors['TINO_ADMIN_EMAILS'] = (
+                'Set to at least one administrator email'
+            )
+    elif not TINO_AUTH_DISABLED:
         if not TINO_OIDC_DISCOVERY_URL:
             errors['TINO_OIDC_DISCOVERY_URL'] = 'Set to the OIDC discovery URL'
-
         if not TINO_OIDC_CLIENT_ID:
             errors['TINO_OIDC_CLIENT_ID'] = 'Set to the OIDC client ID'
-
         if not TINO_OIDC_CLIENT_SECRET:
             errors['TINO_OIDC_CLIENT_SECRET'] = 'Set to the OIDC client secret'
-
         if not TINO_OIDC_GROUPS_CLAIM:
             errors['TINO_OIDC_GROUPS_CLAIM'] = 'Set to the OIDC group claim'
-
         if TINO_MCP_ENABLED and not TINO_BASE_URL:
             errors['TINO_BASE_URL'] = (
                 "Set to TINO's public base URL (or disable MCP with TINO_MCP_ENABLED=false)"
