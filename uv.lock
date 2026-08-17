@@ -1237,7 +1237,7 @@ requires-dist = [
     { name = "isort", marker = "extra == 'develop'" },
     { name = "itsdangerous", specifier = "==2.2.0" },
     { name = "joserfc", specifier = "==1.7.3" },
-    { name = "mcp", specifier = ">=1.28.1" },
+    { name = "mcp", specifier = ">=1.28.1,<2" },
     { name = "pycodestyle", marker = "extra == 'develop'" },
     { name = "pycrdt", specifier = "==0.14.1" },
     { name = "pycrdt-websocket", specifier = "==0.16.4" },
