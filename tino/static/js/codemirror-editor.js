@@ -25,6 +25,7 @@ import {
 } from './vendor/codemirror.js'
 import { typst, typstKeymap } from './codemirror-typst.js'
 import { SINGLE_ITEM } from './constants.js'
+import { reviewExtensions } from './codemirror-review.js'
 
 /**
  * Editor controller around a CodeMirror 6 EditorView. Owns the view, its
@@ -65,8 +66,6 @@ export class CodeMirrorEditor {
       state: this._buildState(''),
     })
   }
-
-  /** Undo/redo history — always active, so Vim's `u`, Ctrl-r and Ctrl-Z agree. */
 
   static _historyExt() {
     return [history(), keymap.of(historyKeymap)]
@@ -141,6 +140,7 @@ export class CodeMirrorEditor {
         ]),
         this._editable.of(EditorView.editable.of(true)),
         this._placeholder.of(placeholder('')),
+        reviewExtensions,
         EditorView.updateListener.of(update => this._onUpdate(update)),
       ],
     })

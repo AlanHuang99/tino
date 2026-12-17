@@ -1,0 +1,14 @@
+.git
+.venv
+.pytest_cache
+.playwright-cli
+node_modules
+data
+*.egg-info
+.coverage
+.coveragerc
+.isort.cfg
+.pylintrc
+tox.ini
+eslint.config.mjs
+.stylelintrc.yml

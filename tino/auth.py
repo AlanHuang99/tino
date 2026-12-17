@@ -4,12 +4,13 @@ from logging import getLogger
 from pathlib import Path
 
 from authlib.integrations.starlette_client import OAuth
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, WebSocket
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 
 from . import config
 from .models import AccessEntry, User
 from .services.api_keys import ApiKeyService
+from .services.local_auth import LocalUserService
 
 logger = getLogger(__name__)
 
@@ -27,6 +28,11 @@ _api_key_service = ApiKeyService(config.TINO_DATA_DIR / 'api_keys.yml')
 def get_api_key_service() -> ApiKeyService:
     '''Return the global :class:`~tino.services.api_keys.ApiKeyService` instance.'''
     return _api_key_service
+
+
+def get_local_user_service() -> LocalUserService:
+    '''Return the configured local username/password service.'''
+    return LocalUserService(config.TINO_LOCAL_USERS_FILE)
 
 
 # ── Authentication ──
@@ -79,6 +85,16 @@ def get_current_user(request: Request) -> User:
         logger.debug('No session user for %s', request.url.path)
         raise HTTPException(401, 'Not authenticated')
     return User(**user_data)
+
+
+def get_websocket_user(websocket: WebSocket) -> User | None:
+    '''Extract the authenticated user for a WebSocket connection.'''
+    if config.TINO_AUTH_DISABLED:
+        logger.debug('Auth disabled, returning noauth user for websocket')
+        return _NOAUTH_USER
+
+    user_data = websocket.session.get('user')
+    return User(**user_data) if user_data else None
 
 
 # ── Authorization ──
@@ -136,9 +152,31 @@ async def login_page():
     return FileResponse(_LOGIN_HTML)
 
 
+@router.post('/login', include_in_schema=False)
+async def local_login(
+    request: Request,
+    username: str = Form(...),
+    password: str = Form(...),
+):
+    '''Authenticate a local username/password login and create a session.'''
+    if not config.TINO_LOCAL_AUTH_ENABLED:
+        raise HTTPException(404, 'Local login is not enabled')
+
+    user = get_local_user_service().authenticate(username, password)
+    if not user:
+        return PlainTextResponse('Invalid username or password', status_code=401)
+
+    request.session['user'] = user.model_dump()
+    logger.info('Authenticated via local login (user: %s)', user.username)
+    return RedirectResponse(url='/', status_code=303)
+
+
 @router.get('/oidc/login', include_in_schema=False)
 async def login(request: Request):
     '''Redirect the user to the OIDC provider for authentication.'''
+    if not config.TINO_OIDC_DISCOVERY_URL:
+        raise HTTPException(404, 'OIDC login is not configured')
+
     redirect_uri = f'{config.TINO_BASE_URL}/oidc/callback'
     return await oauth.oidc.authorize_redirect(request, redirect_uri)
 
@@ -146,6 +184,9 @@ async def login(request: Request):
 @router.get('/oidc/callback', include_in_schema=False)
 async def callback(request: Request):
     '''Handle the OIDC callback, exchange code for tokens, and create a session.'''
+    if not config.TINO_OIDC_DISCOVERY_URL:
+        raise HTTPException(404, 'OIDC login is not configured')
+
     token    = await oauth.oidc.authorize_access_token(request)
     userinfo = token.get('userinfo', {})
 

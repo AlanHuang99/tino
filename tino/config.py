@@ -16,6 +16,8 @@ __all__ = (
     'TINO_DATA_DIR',
     'TINO_DEFAULT_ROLE',
     'TINO_FONT_DIR',
+    'TINO_LOCAL_AUTH_ENABLED',
+    'TINO_LOCAL_USERS_FILE',
     'TINO_LOG_LEVEL',
     'TINO_MCP_COMMIT_ENABLED',
     'TINO_MCP_ENABLED',
@@ -112,6 +114,14 @@ TINO_SECRET_KEY = environ.get('TINO_SECRET_KEY', token_hex(32))
 #: All requests are treated as an admin user without requiring OIDC.
 #: Intended for local development and demo environments only.
 TINO_AUTH_DISABLED = environ.get('TINO_AUTH_DISABLED', '').lower() in _TRUEISH
+
+#: Enable username/password login from :attr:`TINO_LOCAL_USERS_FILE`.
+TINO_LOCAL_AUTH_ENABLED = environ.get('TINO_LOCAL_AUTH_ENABLED', '').lower() in _TRUEISH
+
+#: YAML file containing local users and password hashes.
+TINO_LOCAL_USERS_FILE = Path(
+    environ.get('TINO_LOCAL_USERS_FILE', str(TINO_DATA_DIR / 'users.yml')),
+)
 
 #: ⭕ The default role for authenticated users on buckets without an access list.
 #: Must be one of ``viewer``, ``editor``, ``committer``, or ``none``.
@@ -211,16 +221,23 @@ def sanity_checks():  # pylint: disable=too-complex,too-many-branches
         errors['TINO_ADMIN_GROUPS'] = 'Set to a comma-separated list of admin groups'
 
     if not TINO_AUTH_DISABLED:
-        if not TINO_OIDC_DISCOVERY_URL:
-            errors['TINO_OIDC_DISCOVERY_URL'] = 'Set to the OIDC discovery URL'
+        oidc_enabled = bool(TINO_OIDC_DISCOVERY_URL)
 
-        if not TINO_OIDC_CLIENT_ID:
+        if not TINO_LOCAL_AUTH_ENABLED and not oidc_enabled:
+            errors['TINO_OIDC_DISCOVERY_URL'] = (
+                'Set to the OIDC discovery URL, or enable local auth with TINO_LOCAL_AUTH_ENABLED'
+            )
+
+        if TINO_LOCAL_AUTH_ENABLED and not TINO_LOCAL_USERS_FILE.is_file():
+            errors['TINO_LOCAL_USERS_FILE'] = f'{TINO_LOCAL_USERS_FILE} does not exist'
+
+        if oidc_enabled and not TINO_OIDC_CLIENT_ID:
             errors['TINO_OIDC_CLIENT_ID'] = 'Set to the OIDC client ID'
 
-        if not TINO_OIDC_CLIENT_SECRET:
+        if oidc_enabled and not TINO_OIDC_CLIENT_SECRET:
             errors['TINO_OIDC_CLIENT_SECRET'] = 'Set to the OIDC client secret'
 
-        if not TINO_OIDC_GROUPS_CLAIM:
+        if oidc_enabled and not TINO_OIDC_GROUPS_CLAIM:
             errors['TINO_OIDC_GROUPS_CLAIM'] = 'Set to the OIDC group claim'
 
         if TINO_MCP_ENABLED and not TINO_BASE_URL:

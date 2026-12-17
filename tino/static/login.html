@@ -68,6 +68,38 @@
       line-height: 1.6;
     }
 
+    .login-form {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .login-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: var(--cd-cold-grey-80);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .login-input {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--cd-cold-grey-40);
+      border-radius: 8px;
+      background: var(--cd-cold-grey-10);
+      color: var(--cd-cold-grey-90);
+      font: inherit;
+      outline: none;
+    }
+
+    .login-input:focus {
+      border-color: var(--accent-60);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-60) 20%, transparent);
+    }
+
     .login-btn {
       display: inline-flex;
       align-items: center;
@@ -143,12 +175,19 @@
       <svg class="login-logo" viewBox="0 0 407 200"><use xlink:href="/img/logo.svg#logo"/></svg>
       <h1 class="login-heading">Welcome to TINO</h1>
       <p class="login-desc">
-        A collaborative, self-hosted editing platform around Typst.
+        Sign in to review and edit Typst projects.
       </p>
-      <a class="login-btn" href="/oidc/login">
-        <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
-        Login with SSO
-      </a>
+      <form class="login-form" action="/login" method="post">
+        <label class="login-field">
+          Username
+          <input class="login-input" name="username" autocomplete="username" required>
+        </label>
+        <label class="login-field">
+          Password
+          <input class="login-input" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="login-btn" type="submit">Login</button>
+      </form>
     </div>
   </div>
 

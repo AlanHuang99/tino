@@ -32,15 +32,11 @@ export class EditorManager {
       return
     this._flushPendingSave()
 
-    /* Fetch before mutating the editor, then bail if a newer open superseded us. */
-
     this._openGeneration = (this._openGeneration || 0) + SINGLE_ITEM
     const gen = this._openGeneration
     const loaded = await this._fetchContent(path)
     if (gen !== this._openGeneration)
       return
-
-    /* Unbind old collab before setContent, else yCollab bleeds new text into the old room. */
 
     this.collab.disconnect()
     this._applyLoaded(path, loaded)
@@ -73,6 +69,7 @@ export class EditorManager {
       this.app.els.editor.setCursor(pos.line, pos.col)
     this._refreshEditorUi()
     this._persistOpenState(path)
+    this.app.review.loadForCurrentFile()
   }
 
   /**
@@ -209,6 +206,7 @@ export class EditorManager {
     this.app.els.editor.setEditable(false)
     this.app.els.editor.setPlaceholder(PLACEHOLDER)
     this.input.updateStatusBar()
+    this.app.review.clear()
     writeRoute(this.app.bucket, null)
   }
 
@@ -279,6 +277,7 @@ export class EditorManager {
     this.app.els.editor.setEditable(false)
     this.app.els.editor.setPlaceholder(PLACEHOLDER)
     this.app.els.tabBar.innerHTML = ''
+    this.app.review.clear()
   }
 
   _clearOpenState() {
